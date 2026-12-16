@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import type { LucideIcon } from "lucide-react";
-import { ArrowUp, ArrowUpRight, Check, ChevronRight, Github, Instagram, Linkedin, Mail, Menu, MessageCircle, Moon, Sun, Twitter, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronRight, Github, Instagram, Linkedin, Mail, Menu, MessageCircle, Moon, Search, ShoppingBag, Sun, Twitter, X } from "lucide-react";
 
 const bodyFont = Instrument_Sans({ subsets: ["latin"] });
 const displayFont = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
@@ -58,7 +58,23 @@ const WP: [string, number, boolean?][] = [
   ["Blog design", 3000], ["Professional email (Zoho)", 3000], ["SEO and Google Analytics", 5000],
   ["Payment gateway (Razorpay or Stripe)", 7000], ["Custom theme", 10000],
 ];
-const WP_BASE = WP.filter((w) => w[2]).reduce((s, w) => s + w[1], 0);
+
+type Item = [string, number, boolean?];
+type SiteType = "next" | "wp";
+
+const NEXT: Item[] = [
+  ["Single-page Next.js website, mobile friendly", 4000, true],
+  ["SEO and Google Analytics", 2000],
+  ["Professional email (Zoho)", 3000],
+  ["Free subdomain (yourname.optionxi.com)", 0],
+];
+
+const base = (items: Item[]) => items.filter((i) => i[2]).reduce((s, i) => s + i[1], 0);
+
+const SITE_TYPES: Record<SiteType, { label: string; name: string; items: Item[]; note: string }> = {
+  next: { label: "Next.js single page", name: "Next.js website", items: NEXT, note: "Use a free optionxi.com subdomain, or your own domain (billed separately)." },
+  wp: { label: "WordPress, multi-page", name: "WordPress website", items: WP, note: "Extra pages ₹1,000 each. Hosting maintenance ₹3,000 a year." },
+};
 
 type Plan = { name: string; price: string; note: string; points: string[]; watch?: string };
 
@@ -78,26 +94,32 @@ const ERP: Plan[] = [
   { name: "Manufacturing ERP", price: "₹4,000 / month", note: "Real-time dashboard and notifications", points: ["Inventory control", "Production planning", "Supply chain", "Quality management"] },
 ];
 
+const CRM: Plan[] = [
+  { name: "Basic CRM", price: "₹400 / month", note: "Keep every lead and follow-up in one place", points: ["Contacts and lead records", "Sales pipeline", "Follow-up reminders", "Basic reports"] },
+  { name: "WhatsApp CRM", price: "₹800 / month", note: "For teams that sell and support on WhatsApp", points: ["Everything in Basic CRM", "WhatsApp chats saved to each contact", "Automatic replies and follow-ups", "Order and payment updates"], watch: "Meta message charges, if any, are extra." },
+];
+
 const WA_SETUPS = [
   { name: "Evolution API", price: "₹0 per message", text: "Takes orders and sends confirmations and updates. Not for promotions. It is unofficial, so Meta can block the number." },
   { name: "WhatsApp Business API", price: "Paid to Meta", text: "Official, allows promotions. Marketing ₹0.86, order updates ₹0.115. First 1,000 replies a month free, then ₹0.115. GST and provider fees extra." },
 ];
 
-const TABS = ["Websites", "Apps", "Online store", "ERP"];
+const TABS = ["Websites", "Apps", "Online store", "ERP", "CRM"];
 
 /* rate card shown in the hero: [label, pricing tab, price] */
 const RATES: [string, string, string][] = [
-  ["Website", "Websites", `From ${inr(WP_BASE)}`],
+  ["Website", "Websites", `From ${inr(base(NEXT))}`],
   ["Mobile app", "Apps", "₹2,000 per screen"],
   ["Online store", "Online store", "From ₹400 a month"],
   ["School or factory ERP", "ERP", "₹4,000 a month"],
+  ["CRM", "CRM", "From ₹400 a month"],
 ];
 
 const STEPS = [
   ["Tell me what you need", "Pick a plan or describe your idea. The enquiry opens straight in WhatsApp."],
   ["Get a clear quote", "Scope, price and timeline agreed before any work begins."],
   ["Build and review", "You see progress as it happens and can steer along the way."],
-  ["Launch and support", "Live on your domain or the Play Store, with help after go-live."],
+  ["Launch and support", "Live on your domain, a free optionxi.com subdomain or the Play Store, with help after go-live."],
 ];
 
 const SOCIALS: [string, string, LucideIcon][] = [
@@ -164,32 +186,46 @@ function PlanCard({ p, onPick }: { p: Plan; onPick: (v: string) => void }) {
 
 /* ---------- website builder ---------- */
 function WebsiteBuilder({ onPick }: { onPick: (v: string) => void }) {
-  const [on, setOn] = useState<number[]>([0, 1]);
-  const total = on.reduce((s, i) => s + WP[i][1], 0);
+  const [type, setType] = useState<SiteType>("next");
+  const [picked, setPicked] = useState<Record<SiteType, number[]>>({ next: [], wp: [] });
+  const s = SITE_TYPES[type];
+  const isOn = (i: number) => !!s.items[i][2] || picked[type].includes(i);
+  const chosen = s.items.filter((_, i) => isOn(i));
+  const total = chosen.reduce((sum, i) => sum + i[1], 0);
+  const toggle = (i: number) =>
+    setPicked((p) => ({ ...p, [type]: p[type].includes(i) ? p[type].filter((x) => x !== i) : [...p[type], i] }));
+
   return (
-    <div className="grid gap-5 lg:grid-cols-3">
-      <div className={`${card} lg:col-span-2`}>
-        <p className={`border-b border-(--line) px-5 py-4 text-sm ${mute}`}>Tick what you want included. The total updates as you go.</p>
-        <div className="divide-y divide-(--line) px-5">
-          {WP.map(([label, price, locked], i) => (
-            <label key={label} className={`flex items-center gap-3 py-4 text-sm ${locked ? "" : "cursor-pointer"}`}>
-              <input type="checkbox" checked={on.includes(i)} disabled={locked} className="h-4 w-4 shrink-0 accent-(--accent)"
-                onChange={() => setOn((v) => (v.includes(i) ? v.filter((x) => x !== i) : [...v, i]))} />
-              <span className="flex-1 font-medium">{label}</span>
-              {locked && <span className={`hidden rounded-md bg-(--soft) px-2 py-0.5 text-xs sm:inline ${mute}`}>Included</span>}
-              <span className="tabular-nums">{inr(price)}</span>
-            </label>
-          ))}
-        </div>
+    <div>
+      <div className={`${card} mb-5 inline-flex flex-wrap gap-1 rounded-full p-1`}>
+        {(Object.keys(SITE_TYPES) as SiteType[]).map((k) => (
+          <button key={k} aria-pressed={type === k} onClick={() => setType(k)} className={chip(type === k)}>
+            {SITE_TYPES[k].label} · from {inr(base(SITE_TYPES[k].items))}
+          </button>
+        ))}
       </div>
-      <div className={`${card} h-fit p-6 lg:sticky lg:top-24`}>
-        <p className={`text-sm ${mute}`}>Your WordPress website</p>
-        <p className="display my-2 text-4xl font-semibold tabular-nums">{inr(total)}</p>
-        <p className={`mb-6 text-sm ${mute}`}>Extra pages ₹1,000 each. Hosting maintenance ₹3,000 a year.</p>
-        <button className={`${solid} w-full`}
-          onClick={() => onPick(`WordPress website, ${inr(total)}: ${on.map((i) => WP[i][0]).join("; ")}`)}>
-          Get this quote
-        </button>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className={`${card} lg:col-span-2`}>
+          <p className={`border-b border-(--line) px-5 py-4 text-sm ${mute}`}>Tick what you want included. The total updates as you go.</p>
+          <div className="divide-y divide-(--line) px-5">
+            {s.items.map(([label, price, locked], i) => (
+              <label key={label} className={`flex items-center gap-3 py-4 text-sm ${locked ? "" : "cursor-pointer"}`}>
+                <input type="checkbox" checked={isOn(i)} disabled={locked} onChange={() => toggle(i)} className="h-4 w-4 shrink-0 accent-(--accent)" />
+                <span className="flex-1 font-medium">{label}</span>
+                {locked && <span className={`hidden rounded-md bg-(--soft) px-2 py-0.5 text-xs sm:inline ${mute}`}>Included</span>}
+                <span className="tabular-nums">{price ? inr(price) : "Free"}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className={`${card} h-fit p-6 lg:sticky lg:top-24`}>
+          <p className={`text-sm ${mute}`}>Your {s.name}</p>
+          <p className="display my-2 text-4xl font-semibold tabular-nums">{inr(total)}</p>
+          <p className={`mb-6 text-sm ${mute}`}>{s.note}</p>
+          <button className={`${solid} w-full`} onClick={() => onPick(`${s.name}, ${inr(total)}: ${chosen.map((i) => i[0]).join("; ")}`)}>
+            Get this quote
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -243,6 +279,246 @@ function StoreCalculator() {
   );
 }
 
+/* ---------- mini screens (sample data) ---------- */
+const screen = "block aspect-video w-full overflow-hidden bg-(--soft) p-3 text-[10px] leading-tight sm:text-xs";
+const box = "rounded-lg border border-(--line) bg-(--card) p-2";
+const pill = "rounded-full bg-(--accent) px-2 py-0.5 font-semibold text-(--on-accent)";
+
+function AppScreen() {
+  return (
+    <span className="flex aspect-video w-full justify-center gap-3 overflow-hidden bg-(--soft) px-3 pt-3">
+      {APPS.slice(0, 3).map((a, i) => (
+        <span key={a.name} className={`relative w-[27%] overflow-hidden rounded-t-2xl border-4 border-b-0 border-slate-800 bg-black ${i === 1 ? "" : "mt-4"}`}>
+          <i className="absolute left-1/2 top-1 z-10 h-1.5 w-8 -translate-x-1/2 rounded-full bg-slate-800" />
+          <img src={a.image} alt={a.name} className="h-full w-full object-cover object-top" />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ShopScreen() {
+  return (
+    <span className={screen}>
+      <span className="mb-2 flex items-center justify-between">
+        <b>Your Store</b><span className={`${pill} flex items-center gap-1`}><ShoppingBag size={10} />2 · ₹848</span>
+      </span>
+      <span className="grid grid-cols-3 gap-2">
+        {[["☕", "Coffee 250g", "₹349"], ["🍯", "Honey 500g", "₹499"], ["🌶️", "Pepper 100g", "₹180"]].map(([e, n, p], i) => (
+          <span key={n} className={`${box} block`}>
+            <span className="mb-1.5 flex h-10 items-center justify-center rounded-md bg-(--soft) text-2xl sm:h-16">{e}</span>
+            <span className="block truncate">{n}</span><b className="block">{p}</b>
+            <span className={`mt-1 block rounded-md py-0.5 text-center font-semibold ${i < 2 ? "bg-(--accent) text-(--on-accent)" : "border border-(--line)"}`}>{i < 2 ? "Added" : "Add"}</span>
+          </span>
+        ))}
+      </span>
+      <span className="mt-2 block rounded-md bg-emerald-600 py-1 text-center font-semibold text-white">Pay with UPI or card</span>
+    </span>
+  );
+}
+
+function ErpScreen() {
+  return (
+    <span className={`${screen} flex gap-2`}>
+      <span className={`${box} flex w-1/4 flex-col gap-1.5`}>
+        <b>Campus ERP</b>
+        {["Dashboard", "Students", "Attendance", "Fees", "Reports"].map((x, i) => (
+          <span key={x} className={`rounded-md px-1.5 py-0.5 ${i ? "" : "bg-(--soft) font-semibold"}`}>{x}</span>
+        ))}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="grid grid-cols-3 gap-2">
+          {[["Students", "1,240"], ["Present", "94%"], ["Fees due", "₹3.2L"]].map(([l, v]) => (
+            <span key={l} className={`${box} block`}>{l}<b className="block text-sm sm:text-base">{v}</b></span>
+          ))}
+        </span>
+        <span className={`${box} flex min-h-0 flex-1 flex-col`}>
+          <b>Attendance this week</b>
+          <span className="mt-1 flex flex-1 items-end gap-2">
+            {[72, 88, 80, 95, 90, 64].map((h, i) => <i key={i} style={{ height: `${h}%` }} className="flex-1 rounded-t bg-(--accent)" />)}
+          </span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function CrmScreen() {
+  const cols: [string, [string, string][]][] = [
+    ["New", [["Anil K.", "Website"], ["Meera S.", "Store"]]],
+    ["Follow up", [["Joseph P.", "Call at 4 pm"], ["Fathima R.", "Send quote"]]],
+    ["Won", [["Green Mart", "₹25,000"]]],
+  ];
+  return (
+    <span className={screen}>
+      <span className="mb-2 flex items-center justify-between"><b>Sales pipeline</b><span className={pill}>+ Lead</span></span>
+      <span className="grid grid-cols-3 gap-2">
+        {cols.map(([title, leads]) => (
+          <span key={title} className="block space-y-1.5">
+            <span className="block font-semibold">{title} ({leads.length})</span>
+            {leads.map(([n, t]) => (
+              <span key={n} className={`${box} block`}><b className="block truncate">{n}</b><span className={`block truncate ${mute}`}>{t}</span></span>
+            ))}
+          </span>
+        ))}
+      </span>
+      <span className={`${box} mt-2 flex items-center gap-2`}><MessageCircle size={12} className="shrink-0 text-emerald-500" /><span className="truncate">Meera: Is the offer still open?</span></span>
+    </span>
+  );
+}
+
+/* ---------- hero card stack ---------- */
+const tile = "flex aspect-video w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-(--accent)/20 to-(--soft)";
+
+function HeroStack({ onPlan }: { onPlan: (tab: string) => void }) {
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const slides: { url: string; title: string; sub: string; visual: ReactNode; go: () => void }[] = [
+    {
+      url: "app.optionxi.com", title: "Web apps and dashboards", sub: "Next.js + Python",
+      visual: <Shot src="/assets/web-app/webapp-optionxi-ss1.png" alt="OptionXi dashboard" className="aspect-video" />,
+      go: () => window.open("https://app.optionxi.com", "_blank", "noopener,noreferrer"),
+    },
+    {
+      url: "yourname.optionxi.com", title: "Business websites", sub: `From ${inr(base(NEXT))}`,
+      visual: <Shot src="/assets/website/circle-elevators.png" alt="Client website" className="aspect-video" />,
+      go: () => onPlan("Websites"),
+    },
+    {
+      url: "yourstore.in", title: "Online stores", sub: "From ₹400 a month",
+      visual: <ShopScreen />, go: () => onPlan("Online store"),
+    },
+    {
+      url: "Google Play", title: "Mobile apps", sub: "₹2,000 per screen",
+      visual: <AppScreen />, go: () => onPlan("Apps"),
+    },
+    {
+      url: "erp.yourcampus.in", title: "ERP", sub: "₹4,000 a month",
+      visual: <ErpScreen />, go: () => onPlan("ERP"),
+    },
+    {
+      url: "crm.yourbusiness.in", title: "CRM", sub: "From ₹400 a month",
+      visual: <CrmScreen />, go: () => onPlan("CRM"),
+    },
+    {
+      url: "google.com", title: "SEO and Analytics", sub: "Add-on ₹2,000",
+      visual: (
+        <div className={tile}>
+          <p className={`${card} flex w-3/4 items-center gap-2 rounded-full px-4 py-2.5 text-sm`}>
+            <Search size={16} className="text-(--accent)" />your business near me
+          </p>
+          <p className="display text-2xl font-semibold">Get found on Google</p>
+        </div>
+      ),
+      go: () => onPlan("Websites"),
+    },
+  ];
+  const n = slides.length;
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [fly, setFly] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  const moved = useRef(false);
+  const stack = useRef<HTMLDivElement>(null);
+
+  const throwCard = (dir: 1 | -1, y = 0) => {
+    setDrag(null);
+    setFly({ x: dir * (stack.current?.offsetWidth ?? 320) * 0.85, y });
+  };
+
+  // once the card has slid aside, tuck it behind the others
+  useEffect(() => {
+    if (!fly) return;
+    const t = setTimeout(() => { setFly(null); setActive((a) => (a + 1) % n); }, 350);
+    return () => clearTimeout(t);
+  }, [fly, n]);
+
+  useEffect(() => {
+    if (paused || drag || fly || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => throwCard(-1), 3500);
+    return () => clearTimeout(t);
+  }, [active, paused, drag, fly]);
+
+  const release = () => { start.current = null; setDrag(null); };
+
+  return (
+    <div className="relative isolate z-0"
+      onPointerEnter={(e) => e.pointerType === "mouse" && setPaused(true)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
+      onFocus={(e) => e.target.matches(":focus-visible") && setPaused(true)}
+      onBlur={() => setPaused(false)}>
+      <div ref={stack} className="grid grid-cols-1 pt-16">
+        {slides.map((s, i) => {
+          const pos = (i - active + n) % n;
+          const top = pos === 0;
+          const depth = Math.min(pos, 3);
+          const off = top ? fly ?? drag : null;
+          return (
+            <button key={s.title} tabIndex={top ? 0 : -1} aria-hidden={!top}
+              onClick={() => { if (!moved.current) s.go(); }}
+              onKeyDown={(e) => {
+                moved.current = false;
+                if (!fly && (e.key === "ArrowLeft" || e.key === "ArrowRight")) throwCard(e.key === "ArrowLeft" ? -1 : 1);
+              }}
+              onPointerDown={(e) => {
+                if (fly || e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+                moved.current = false;
+              }}
+              onPointerMove={(e) => {
+                if (!start.current) return;
+                const x = e.clientX - start.current.x, y = e.clientY - start.current.y;
+                if (Math.hypot(x, y) > 6) moved.current = true;
+                if (moved.current) setDrag({ x, y });
+              }}
+              onPointerUp={(e) => {
+                if (!start.current) return;
+                const x = e.clientX - start.current.x, y = e.clientY - start.current.y;
+                const fast = Math.abs(x) > 30 && Math.abs(x) / (e.timeStamp - start.current.t) > 0.5;
+                release();
+                if (Math.abs(x) > 100 || fast) throwCard(x > 0 ? 1 : -1, y);
+              }}
+              onPointerCancel={release}
+              style={{
+                zIndex: n - pos,
+                transform: off
+                  ? `translate(${off.x}px, ${off.y}px) rotate(${Math.max(-25, Math.min(25, off.x / 15))}deg)`
+                  : `translateY(${-depth * 20}px) scale(${1 - depth * 0.05})`,
+                transition: top && drag ? "none" : "transform .35s ease, opacity .35s ease",
+              }}
+              className={`${card} block w-full min-w-0 origin-top select-none overflow-hidden text-left shadow-2xl shadow-black/10 [grid-area:1/1] [&_img]:pointer-events-none ${top ? "cursor-grab touch-pan-y active:cursor-grabbing" : "pointer-events-none"}`}>
+              <span className="flex items-center gap-3 border-b border-(--line) bg-(--soft) px-4 py-3">
+                <span className="flex gap-1.5" aria-hidden>
+                  <i className="h-2.5 w-2.5 rounded-full bg-red-400/70" />
+                  <i className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
+                  <i className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+                </span>
+                <span className={`mx-auto rounded-md bg-(--card) px-4 py-0.5 text-xs ${mute}`}>{s.url}</span>
+                <ArrowUpRight size={16} className={mute} />
+              </span>
+              {s.visual}
+              <span className="flex items-center justify-between gap-3 p-4 text-sm">
+                <b>{s.title}</b><span className={mute}>{s.sub}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className={`text-xs ${mute}`}>Swipe or drag to send to back</span>
+        <div className="flex">
+          {slides.map((s, i) => (
+            <button key={s.title} aria-label={`Show ${s.title}`} aria-current={i === active} onClick={() => setActive(i)} className="flex h-8 items-center px-1">
+              <span className={`h-2 rounded-full transition-all ${i === active ? "w-6 bg-(--accent)" : "w-2 bg-(--line)"}`} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- footer ---------- */
 function Footer({ onPlan }: { onPlan: (tab: string) => void }) {
   const dkBtn = `${btn} bg-white text-[#0d1526] hover:bg-white/90`;
@@ -269,7 +545,7 @@ function Footer({ onPlan }: { onPlan: (tab: string) => void }) {
               <p><b className="display block text-lg">Jibin Victor John</b><span className="text-sm text-(--foot-mute)">Full-stack developer</span></p>
             </div>
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-(--foot-mute)">
-              Websites, online stores, mobile apps and ERP for businesses, hospitals, colleges and community groups.
+              Websites, online stores, mobile apps, ERP and CRM for businesses, hospitals, colleges and community groups.
             </p>
             <div className="mt-6 flex gap-2">
               {SOCIALS.map(([label, href, Icon]) => (
@@ -373,8 +649,8 @@ export default function Portfolio() {
   ].filter(Boolean).join("\n");
 
   const choices = [
-    ...(need.startsWith("WordPress website") ? [need] : ["WordPress website"]),
-    ...[...APP_PLANS, ...STORE, ...ERP].map((p) => `${p.name} (${p.price})`),
+    ...Object.values(SITE_TYPES).map((s) => (need.startsWith(s.name) ? need : `${s.name} (from ${inr(base(s.items))})`)),
+    ...[...APP_PLANS, ...STORE, ...ERP, ...CRM].map((p) => `${p.name} (${p.price})`),
   ];
 
   return (
@@ -471,8 +747,17 @@ export default function Portfolio() {
             </h1>
 
             <p className={`mt-6 max-w-lg text-pretty text-lg leading-relaxed ${mute}`}>
-              Websites, online stores, mobile apps and ERP, with prices you can see before we talk.
+              Websites, online stores, mobile apps, ERP and CRM, with prices you can see before we talk.
             </p>
+
+            <button onClick={() => openPlan("Websites")}
+              className="mt-7 flex w-full max-w-md items-center justify-between gap-4 rounded-2xl border-2 border-(--accent) bg-(--card) p-4 text-left shadow-lg">
+              <span>
+                <b className="display block text-2xl">Your website for {inr(base(NEXT))}</b>
+                <span className={`text-sm ${mute}`}>Single-page Next.js site. Free optionxi.com subdomain if needed.</span>
+              </span>
+              <ChevronRight className="shrink-0 text-(--accent)" />
+            </button>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <a href="#pricing" className={`${solid} group inline-flex items-center gap-2`}>
@@ -482,14 +767,11 @@ export default function Portfolio() {
               <a href="#work" className={ghost}>View work</a>
             </div>
 
-            <dl className="mt-12 grid max-w-sm grid-cols-2 gap-3">
-              {[
-                ["60K+", "Play Store installs"],
-                ["15+", "Client sites live"],
-              ].map(([n, l]) => (
-                <div key={l} className="rounded-2xl border border-(--line) bg-(--card)/60 p-4 backdrop-blur">
-                  <dt className="display text-3xl font-semibold tracking-tight">{n}</dt>
-                  <dd className={`mt-1 text-sm ${mute}`}>{l}</dd>
+            <dl className="mt-12 grid max-w-lg grid-cols-3 gap-3">
+              {[["60K+", "Play Store installs"], ["50K+", "on StockEx alone"], ["15+", "client sites live"]].map(([v, l]) => (
+                <div key={l} className="rounded-2xl border border-(--accent)/40 bg-(--accent)/10 p-3 sm:p-4">
+                  <dt className="display text-3xl font-bold tracking-tight text-(--accent) sm:text-5xl">{v}</dt>
+                  <dd className="mt-1 text-xs font-medium sm:text-sm">{l}</dd>
                 </div>
               ))}
             </dl>
@@ -499,26 +781,7 @@ export default function Portfolio() {
             {/* glow behind mockup */}
             <div aria-hidden className="absolute -inset-6 -z-10 rounded-[2rem] bg-(--accent)/10 blur-2xl" />
 
-            <a
-              href="https://app.optionxi.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${card} group block overflow-hidden rounded-2xl shadow-2xl shadow-black/10 ring-1 ring-black/5 transition duration-500 hover:-translate-y-1 hover:border-(--accent) lg:[transform:perspective(1400px)_rotateY(-4deg)] lg:hover:[transform:perspective(1400px)_rotateY(0deg)_translateY(-4px)]`}
-            >
-              <div className="flex items-center gap-3 border-b border-(--line) bg-(--soft)/50 px-4 py-3">
-                <span className="flex gap-1.5" aria-hidden="true">
-                  <i className="h-2.5 w-2.5 rounded-full bg-red-400/70" />
-                  <i className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
-                  <i className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
-                </span>
-                <span className={`mx-auto rounded-md bg-(--card) px-4 py-0.5 text-xs ${mute}`}>app.optionxi.com</span>
-                <ArrowUpRight size={16} className={`${mute} transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5`} />
-              </div>
-              <Shot src="/assets/web-app/webapp-optionxi-ss1.png" alt="OptionXi analytics dashboard" className="aspect-video" />
-              <div className="flex items-center justify-between p-4 text-sm">
-                <span><b>OptionXi dashboard</b> <span className={mute}>· Next.js + Python</span></span>
-              </div>
-            </a>
+            <HeroStack onPlan={openPlan} />
 
             {/* rate card */}
             <div className={`${card} mt-4 rounded-2xl border-(--line) bg-(--card)/80 p-2 shadow-xl shadow-black/10 backdrop-blur-xl lg:absolute lg:-bottom-14 lg:-left-16 lg:mt-0 lg:w-80`}>
@@ -563,7 +826,13 @@ export default function Portfolio() {
                     <ArrowUpRight size={17} className={`${mute} shrink-0 transition-colors group-hover:text-(--accent)`} />
                   </div>
                   <p className={`text-sm ${mute}`}>{p.cat}</p>
-                  <p className="mt-2 break-all text-xs font-medium text-(--accent)">{p.badge}</p>
+                  {work === "apps" ? (
+                    <p className="mt-3 text-(--accent)">
+                      <b className="display text-4xl">{p.badge.split(" ")[0]}</b> <span className="text-sm font-semibold">installs</span>
+                    </p>
+                  ) : (
+                    <p className="mt-2 break-all text-xs font-medium text-(--accent)">{p.badge}</p>
+                  )}
                 </div>
               </a>
             ))}
@@ -604,6 +873,7 @@ export default function Portfolio() {
           <div hidden={tab !== "Websites"}><WebsiteBuilder onPick={pick} /></div>
           {tab === "Apps" && <div className="grid gap-5 md:grid-cols-2">{APP_PLANS.map((p) => <PlanCard key={p.name} p={p} onPick={pick} />)}</div>}
           {tab === "ERP" && <div className="grid gap-5 md:grid-cols-2">{ERP.map((p) => <PlanCard key={p.name} p={p} onPick={pick} />)}</div>}
+          {tab === "CRM" && <div className="grid gap-5 md:grid-cols-2">{CRM.map((p) => <PlanCard key={p.name} p={p} onPick={pick} />)}</div>}
           <div hidden={tab !== "Online store"}>
             <div className="grid gap-5 lg:grid-cols-3">{STORE.map((p) => <PlanCard key={p.name} p={p} onPick={pick} />)}</div>
             <StoreCalculator />
